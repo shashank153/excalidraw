@@ -34,7 +34,7 @@ import {
   isDevEnv,
 } from "@excalidraw/common";
 import polyfill from "@excalidraw/excalidraw/polyfill";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadFromBlob } from "@excalidraw/excalidraw/data/blob";
 import { t } from "@excalidraw/excalidraw/i18n";
 
@@ -61,6 +61,8 @@ import {
   parseLibraryTokensFromUrl,
   useHandleLibrary,
 } from "@excalidraw/excalidraw/data/library";
+
+import { clearAppStateForLocalStorage } from "@excalidraw/excalidraw/appState";
 
 import type { RemoteExcalidrawElement } from "@excalidraw/excalidraw/data/reconcile";
 import type { RestoredDataState } from "@excalidraw/excalidraw/data/restore";
@@ -102,6 +104,10 @@ import Collab, {
 import { AppFooter } from "./components/AppFooter";
 import { AppMainMenu } from "./components/AppMainMenu";
 import { AppWelcomeScreen } from "./components/AppWelcomeScreen";
+import { Dashboard } from "./workspace/Dashboard";
+import { loadScreenScene } from "./workspace/sceneStorage";
+import { generateScreenThumbnail } from "./workspace/thumbnailStorage";
+import { useWorkspace } from "./workspace/useWorkspace";
 import {
   ExportToExcalidrawPlus,
   exportToExcalidrawPlus,
@@ -212,25 +218,6 @@ const shareableLinkConfirmDialog = {
   actionLabel: t("overwriteConfirm.modal.shareableLink.button"),
   color: "danger",
 } as const;
-
-type ScreenState = {
-  id: string;
-  name: string;
-};
-
-const createScreenId = () => {
-  if (window.crypto?.randomUUID) {
-    return window.crypto.randomUUID();
-  }
-
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-};
-
-const createBlankScene = (): ExcalidrawInitialDataState => ({
-  elements: [],
-  appState: getDefaultAppState(),
-  files: {},
-});
 
 const initializeScene = async (opts: {
   collabAPI: CollabAPI | null;
@@ -414,26 +401,16 @@ const ExcalidrawWrapper = () => {
   }
 
   const debugCanvasRef = useRef<HTMLCanvasElement>(null);
-  const [screens, setScreens] = useState<ScreenState[]>(() => [
-    {
-      id: createScreenId(),
-      name: "Screen 1",
-    },
-  ]);
-  const [activeScreenId, setActiveScreenId] = useState(() => screens[0].id);
-  const screensRef = useRef(screens);
-  const activeScreenIdRef = useRef(activeScreenId);
-  const screenScenesRef = useRef<
-    Map<string, ExcalidrawInitialDataState | null>
-  >(new Map([[screens[0].id, null]]));
 
+  const { state: workspaceState, actions: workspaceActions } = useWorkspace();
+  const activeScreenIdRef = useRef(workspaceState.activeScreenId);
+  const workspaceViewRef = useRef(workspaceState.view);
   useEffect(() => {
-    screensRef.current = screens;
-  }, [screens]);
-
+    activeScreenIdRef.current = workspaceState.activeScreenId;
+  }, [workspaceState.activeScreenId]);
   useEffect(() => {
-    activeScreenIdRef.current = activeScreenId;
-  }, [activeScreenId]);
+    workspaceViewRef.current = workspaceState.view;
+  }, [workspaceState.view]);
 
   useEffect(() => {
     trackEvent("load", "frame", getFrame());
@@ -564,14 +541,26 @@ const ExcalidrawWrapper = () => {
       return;
     }
 
-    initializeScene({ collabAPI, excalidrawAPI }).then(async (data) => {
-      loadImages(data, /* isInitialLoad */ true);
-      screenScenesRef.current.set(
-        screensRef.current[0].id,
-        data.scene ?? createBlankScene(),
-      );
-      initialStatePromiseRef.current.promise.resolve(data.scene);
-    });
+    const screenId = activeScreenIdRef.current;
+    const persistedScene = screenId ? loadScreenScene(screenId) : null;
+
+    if (persistedScene) {
+      initialStatePromiseRef.current.promise.resolve({
+        elements: persistedScene.elements,
+        appState: persistedScene.appState,
+      });
+    } else {
+      initializeScene({ collabAPI, excalidrawAPI }).then(async (data) => {
+        loadImages(data, /* isInitialLoad */ true);
+        if (screenId && data.scene) {
+          workspaceActions.saveScreenScene(screenId, {
+            elements: data.scene.elements ?? [],
+            appState: clearAppStateForLocalStorage(data.scene.appState ?? {}),
+          });
+        }
+        initialStatePromiseRef.current.promise.resolve(data.scene);
+      });
+    }
 
     const onHashChange = async (event: HashChangeEvent) => {
       event.preventDefault();
@@ -691,6 +680,9 @@ const ExcalidrawWrapper = () => {
         false,
       );
     };
+    // workspaceActions / workspaceState are intentionally omitted: this is a
+    // one-shot init effect, and they're read for the persisted-scene check.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isCollabDisabled, collabAPI, excalidrawAPI, setLangCode, loadImages]);
 
   useEffect(() => {
@@ -718,63 +710,70 @@ const ExcalidrawWrapper = () => {
     };
   }, [excalidrawAPI]);
 
-  const onChange = (
-    elements: readonly OrderedExcalidrawElement[],
-    appState: AppState,
-    files: BinaryFiles,
-  ) => {
-    screenScenesRef.current.set(activeScreenIdRef.current, {
-      elements: [...elements],
-      appState,
-      files,
-    } satisfies ExcalidrawInitialDataState);
+  const onChange = useCallback(
+    (
+      elements: readonly OrderedExcalidrawElement[],
+      appState: AppState,
+      files: BinaryFiles,
+    ) => {
+      const screenId = activeScreenIdRef.current;
+      if (screenId) {
+        workspaceActions.saveScreenScene(screenId, {
+          elements: [...elements],
+          appState: clearAppStateForLocalStorage(appState),
+        });
+      }
 
-    if (collabAPI?.isCollaborating()) {
-      collabAPI.syncElements(elements);
-    }
+      if (collabAPI?.isCollaborating()) {
+        collabAPI.syncElements(elements);
+      }
 
-    // this check is redundant, but since this is a hot path, it's best
-    // not to evaludate the nested expression every time
-    if (!LocalData.isSavePaused()) {
-      LocalData.save(elements, appState, files, () => {
-        if (excalidrawAPI) {
-          let didChange = false;
+      // this check is redundant, but since this is a hot path, it's best
+      // not to evaludate the nested expression every time
+      if (!LocalData.isSavePaused()) {
+        LocalData.save(elements, appState, files, () => {
+          if (excalidrawAPI) {
+            let didChange = false;
 
-          const elements = excalidrawAPI
-            .getSceneElementsIncludingDeleted()
-            .map((element) => {
-              if (
-                LocalData.fileStorage.shouldUpdateImageElementStatus(element)
-              ) {
-                const newElement = newElementWith(element, { status: "saved" });
-                if (newElement !== element) {
-                  didChange = true;
+            const elements = excalidrawAPI
+              .getSceneElementsIncludingDeleted()
+              .map((element) => {
+                if (
+                  LocalData.fileStorage.shouldUpdateImageElementStatus(element)
+                ) {
+                  const newElement = newElementWith(element, {
+                    status: "saved",
+                  });
+                  if (newElement !== element) {
+                    didChange = true;
+                  }
+                  return newElement;
                 }
-                return newElement;
-              }
-              return element;
-            });
+                return element;
+              });
 
-          if (didChange) {
-            excalidrawAPI.updateScene({
-              elements,
-              captureUpdate: CaptureUpdateAction.NEVER,
-            });
+            if (didChange) {
+              excalidrawAPI.updateScene({
+                elements,
+                captureUpdate: CaptureUpdateAction.NEVER,
+              });
+            }
           }
-        }
-      });
-    }
+        });
+      }
 
-    // Render the debug scene if the debug canvas is available
-    if (debugCanvasRef.current && excalidrawAPI) {
-      debugRenderer(
-        debugCanvasRef.current,
-        appState,
-        elements,
-        window.devicePixelRatio,
-      );
-    }
-  };
+      // Render the debug scene if the debug canvas is available
+      if (debugCanvasRef.current && excalidrawAPI) {
+        debugRenderer(
+          debugCanvasRef.current,
+          appState,
+          elements,
+          window.devicePixelRatio,
+        );
+      }
+    },
+    [collabAPI, excalidrawAPI, workspaceActions],
+  );
 
   const [latestShareableLink, setLatestShareableLink] = useState<string | null>(
     null,
@@ -842,62 +841,111 @@ const ExcalidrawWrapper = () => {
     [setShareDialogState],
   );
 
-  const switchScreen = useCallback(
+  const snapshotActiveScene = useCallback(() => {
+    if (!excalidrawAPI) {
+      return;
+    }
+    const screenId = activeScreenIdRef.current;
+    if (!screenId) {
+      return;
+    }
+    workspaceActions.saveScreenScene(screenId, {
+      elements: excalidrawAPI.getSceneElementsIncludingDeleted(),
+      appState: clearAppStateForLocalStorage(excalidrawAPI.getAppState()),
+    });
+  }, [excalidrawAPI, workspaceActions]);
+
+  const applyScreenToCanvas = useCallback(
     (screenId: string) => {
-      const nextScreen = screensRef.current.find(
-        (screen) => screen.id === screenId,
-      );
-
-      if (!nextScreen) {
-        return;
-      }
-
-      setActiveScreenId(screenId);
-
       if (!excalidrawAPI) {
         return;
       }
-
-      const nextScene = screenScenesRef.current.get(screenId);
-
-      if (nextScene) {
-        const { elements, appState, files } = nextScene;
+      const scene = loadScreenScene(screenId);
+      if (scene) {
         excalidrawAPI.updateScene({
-          elements,
-          appState: restoreAppState(appState, excalidrawAPI.getAppState()),
+          elements: scene.elements,
+          appState: restoreAppState(
+            scene.appState,
+            excalidrawAPI.getAppState(),
+          ),
           captureUpdate: CaptureUpdateAction.IMMEDIATELY,
         });
-        if (files) {
-          excalidrawAPI.addFiles(Object.values(files));
-        }
       } else {
         excalidrawAPI.resetScene({ resetLoadingState: true });
       }
-
       excalidrawAPI.history.clear();
     },
     [excalidrawAPI],
   );
 
-  const createScreen = useCallback(() => {
-    const screenId = createScreenId();
-    const screenIndex = screensRef.current.length + 1;
-
-    setScreens((currentScreens) => [
-      ...currentScreens,
-      {
-        id: screenId,
-        name: `Screen ${screenIndex}`,
-      },
-    ]);
-    screenScenesRef.current.set(screenId, null);
-    setActiveScreenId(screenId);
-
-    if (excalidrawAPI) {
-      excalidrawAPI.resetScene({ resetLoadingState: true });
-      excalidrawAPI.history.clear();
+  const handleOpenDashboard = useCallback(() => {
+    snapshotActiveScene();
+    const activeScreenId = activeScreenIdRef.current;
+    if (activeScreenId) {
+      // Fire-and-forget; the dashboard tile reads from localStorage and
+      // refreshes its <img> via a tiny polling effect when it lands.
+      void generateScreenThumbnail(activeScreenId);
     }
-  }, [excalidrawAPI]);
+    workspaceActions.openDashboard();
+  }, [snapshotActiveScene, workspaceActions]);
+
+  const currentScreenName = workspaceState.activeScreenId
+    ? workspaceState.screens[workspaceState.activeScreenId]?.name
+    : undefined;
+
+  // Push the active screen's persisted scene into Excalidraw whenever the
+  // active screen changes (or the user returns from dashboard view). The
+  // ref guards against re-applying the same scene we just rendered, which
+  // would needlessly clear history and trigger a redundant onChange.
+  const lastAppliedScreenRef = useRef<string | null>(
+    workspaceState.activeScreenId,
+  );
+  useEffect(() => {
+    if (!excalidrawAPI) {
+      return;
+    }
+    if (workspaceState.view !== "canvas") {
+      return;
+    }
+    const screenId = workspaceState.activeScreenId;
+    if (!screenId || screenId === lastAppliedScreenRef.current) {
+      return;
+    }
+    applyScreenToCanvas(screenId);
+    lastAppliedScreenRef.current = screenId;
+  }, [
+    excalidrawAPI,
+    workspaceState.view,
+    workspaceState.activeScreenId,
+    applyScreenToCanvas,
+  ]);
+
+  const handleOpenScreen = useCallback(
+    (screenId: string) => {
+      if (
+        screenId === activeScreenIdRef.current &&
+        workspaceViewRef.current === "canvas"
+      ) {
+        return;
+      }
+      // Persist current scene only if we were already on the canvas view.
+      if (workspaceViewRef.current === "canvas") {
+        snapshotActiveScene();
+      }
+      activeScreenIdRef.current = screenId;
+      workspaceActions.openScreen(screenId);
+      applyScreenToCanvas(screenId);
+    },
+    [applyScreenToCanvas, snapshotActiveScene, workspaceActions],
+  );
+
+  const dashboardActions = useMemo(
+    () => ({
+      ...workspaceActions,
+      openScreen: handleOpenScreen,
+    }),
+    [workspaceActions, handleOpenScreen],
+  );
 
   // ---------------------------------------------------------------------------
   // onExport — intercepts file save to wait for pending image loads
@@ -1014,85 +1062,9 @@ const ExcalidrawWrapper = () => {
         "is-collaborating": isCollaborating,
       })}
     >
-      <div
-        style={{
-          position: "absolute",
-          top: 12,
-          left: 12,
-          zIndex: 3,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "8px 10px",
-          borderRadius: 12,
-          background: "rgba(255, 255, 255, 0.88)",
-          boxShadow: "0 8px 30px rgba(0, 0, 0, 0.12)",
-          backdropFilter: "blur(12px)",
-          pointerEvents: "auto",
-          maxWidth: "min(100vw - 24px, 520px)",
-          overflowX: "auto",
-        }}
-      >
-        <span
-          style={{
-            fontSize: 12,
-            fontWeight: 700,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            opacity: 0.7,
-            whiteSpace: "nowrap",
-          }}
-        >
-          Screens
-        </span>
-
-        {screens.map((screen) => {
-          const isActive = screen.id === activeScreenId;
-
-          return (
-            <button
-              key={screen.id}
-              type="button"
-              onClick={() => switchScreen(screen.id)}
-              style={{
-                border: 0,
-                borderRadius: 999,
-                padding: "6px 12px",
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: "pointer",
-                background: isActive ? "#111827" : "#e5e7eb",
-                color: isActive ? "#ffffff" : "#111827",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {screen.name}
-            </button>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={createScreen}
-          style={{
-            border: 0,
-            borderRadius: 999,
-            width: 32,
-            height: 32,
-            fontSize: 18,
-            lineHeight: "32px",
-            cursor: "pointer",
-            background: "#2563eb",
-            color: "#ffffff",
-            flex: "0 0 auto",
-          }}
-          aria-label="Create a new screen"
-          title="Create a new screen"
-        >
-          +
-        </button>
-      </div>
-
+      {workspaceState.view === "dashboard" && (
+        <Dashboard state={workspaceState} actions={dashboardActions} />
+      )}
       <Excalidraw
         onChange={onChange}
         onExport={onExport}
@@ -1138,26 +1110,38 @@ const ExcalidrawWrapper = () => {
         autoFocus={true}
         theme={editorTheme}
         renderTopRightUI={(isMobile) => {
-          if (isMobile || !collabAPI || isCollabDisabled) {
-            return null;
-          }
+          const showCollabUI = !isMobile && collabAPI && !isCollabDisabled;
 
           return (
             <div className="excalidraw-ui-top-right">
-              {excalidrawAPI?.getEditorInterface().formFactor === "desktop" && (
-                <ExcalidrawPlusPromoBanner
-                  isSignedIn={isExcalidrawPlusSignedUser}
+              {showCollabUI &&
+                excalidrawAPI?.getEditorInterface().formFactor ===
+                  "desktop" && (
+                  <ExcalidrawPlusPromoBanner
+                    isSignedIn={isExcalidrawPlusSignedUser}
+                  />
+                )}
+
+              {showCollabUI && collabError.message && (
+                <CollabError collabError={collabError} />
+              )}
+              {showCollabUI && (
+                <LiveCollaborationTrigger
+                  isCollaborating={isCollaborating}
+                  onSelect={() =>
+                    setShareDialogState({ isOpen: true, type: "share" })
+                  }
+                  editorInterface={editorInterface}
                 />
               )}
-
-              {collabError.message && <CollabError collabError={collabError} />}
-              <LiveCollaborationTrigger
-                isCollaborating={isCollaborating}
-                onSelect={() =>
-                  setShareDialogState({ isOpen: true, type: "share" })
-                }
-                editorInterface={editorInterface}
-              />
+              <button
+                type="button"
+                className="dashboard-trigger"
+                title="Open dashboard"
+                onClick={handleOpenDashboard}
+              >
+                {currentScreenName ?? "Dashboard"}
+              </button>
             </div>
           );
         }}
