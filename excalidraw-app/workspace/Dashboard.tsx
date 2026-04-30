@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import "./Dashboard.scss";
+import { CloudSyncControls } from "./cloud/CloudSyncControls";
+import { useGoogleDrive } from "./cloud/useGoogleDrive";
 import { loadScreenScene } from "./sceneStorage";
 
 import type { Screen, Space, WorkspaceState } from "./types";
@@ -350,6 +352,7 @@ export const Dashboard: React.FC<{
   actions: WorkspaceActions;
 }> = ({ state, actions }) => {
   const [editing, setEditing] = useState<EditingTarget>(null);
+  const drive = useGoogleDrive();
 
   const activeSpace = useMemo(
     () =>
@@ -357,6 +360,26 @@ export const Dashboard: React.FC<{
       state.spaces[0],
     [state.spaces, state.activeSpaceId],
   );
+
+  const handleCloudSave = () => {
+    void drive.save(state);
+  };
+
+  const handleCloudLoad = async () => {
+    if (
+      !window.confirm(
+        "Load workspace from Google Drive? This will replace the local copy.",
+      )
+    ) {
+      return;
+    }
+    const result = await drive.load();
+    if (result) {
+      // Hard reload so useWorkspace re-reads localStorage and the editor picks
+      // up the newly-restored active screen via initialData.
+      window.location.reload();
+    }
+  };
 
   if (!activeSpace) {
     return null;
@@ -404,11 +427,18 @@ export const Dashboard: React.FC<{
 
       <main className="dashboard__main">
         <header className="dashboard__main-header">
-          <h2 className="dashboard__title">{activeSpace.name}</h2>
-          <span className="dashboard__count">
-            {screensInSpace.length} screen
-            {screensInSpace.length === 1 ? "" : "s"}
-          </span>
+          <div className="dashboard__main-header-text">
+            <h2 className="dashboard__title">{activeSpace.name}</h2>
+            <span className="dashboard__count">
+              {screensInSpace.length} screen
+              {screensInSpace.length === 1 ? "" : "s"}
+            </span>
+          </div>
+          <CloudSyncControls
+            drive={drive}
+            onSave={handleCloudSave}
+            onLoad={handleCloudLoad}
+          />
         </header>
 
         <div className="dashboard__grid">

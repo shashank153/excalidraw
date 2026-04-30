@@ -237,9 +237,99 @@
 
 .excalidraw-app .dashboard__main-header {
   display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.excalidraw-app .dashboard__main-header-text {
+  display: flex;
   align-items: baseline;
   gap: 0.75rem;
-  margin-bottom: 1.5rem;
+  flex: 1 1 auto;
+}
+
+.excalidraw-app .dashboard__cloud {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.excalidraw-app .dashboard__cloud-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2rem;
+  padding: 0 0.875rem;
+  border-radius: 8px;
+  border: 1px solid var(--dashboard-border);
+  background: var(--dashboard-surface);
+  color: var(--dashboard-text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 100ms ease, border-color 100ms ease,
+    color 100ms ease, opacity 100ms ease;
+
+  &:hover:not(:disabled) {
+    background: var(--dashboard-hover);
+    border-color: var(--dashboard-primary);
+    color: var(--dashboard-primary);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  &--primary {
+    background: var(--dashboard-primary);
+    border-color: var(--dashboard-primary);
+    color: #ffffff;
+    font-weight: 600;
+
+    &:hover:not(:disabled) {
+      background: #5751d2;
+      border-color: #5751d2;
+      color: #ffffff;
+    }
+  }
+}
+
+.excalidraw-app .dashboard__cloud-link {
+  background: none;
+  border: 0;
+  padding: 0 0.25rem;
+  color: var(--dashboard-text-muted);
+  font-size: 0.75rem;
+  cursor: pointer;
+  text-decoration: underline;
+
+  &:hover:not(:disabled) {
+    color: var(--dashboard-primary);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.excalidraw-app .dashboard__cloud-status {
+  font-size: 0.75rem;
+  color: var(--dashboard-text-muted);
+}
+
+.excalidraw-app .dashboard__cloud-error {
+  font-size: 0.75rem;
+  color: var(--dashboard-danger);
+  cursor: pointer;
+  max-width: 22rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .excalidraw-app .dashboard__title {
