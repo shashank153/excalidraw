@@ -861,10 +861,15 @@ const ExcalidrawWrapper = () => {
       const nextScene = screenScenesRef.current.get(screenId);
 
       if (nextScene) {
+        const { elements, appState, files } = nextScene;
         excalidrawAPI.updateScene({
-          ...nextScene,
+          elements,
+          appState: restoreAppState(appState, excalidrawAPI.getAppState()),
           captureUpdate: CaptureUpdateAction.IMMEDIATELY,
         });
+        if (files) {
+          excalidrawAPI.addFiles(Object.values(files));
+        }
       } else {
         excalidrawAPI.resetScene({ resetLoadingState: true });
       }
