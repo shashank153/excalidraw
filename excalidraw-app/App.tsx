@@ -213,6 +213,25 @@ const shareableLinkConfirmDialog = {
   color: "danger",
 } as const;
 
+type ScreenState = {
+  id: string;
+  name: string;
+};
+
+const createScreenId = () => {
+  if (window.crypto?.randomUUID) {
+    return window.crypto.randomUUID();
+  }
+
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
+
+const createBlankScene = (): ExcalidrawInitialDataState => ({
+  elements: [],
+  appState: getDefaultAppState(),
+  files: {},
+});
+
 const initializeScene = async (opts: {
   collabAPI: CollabAPI | null;
   excalidrawAPI: ExcalidrawImperativeAPI;
@@ -395,6 +414,26 @@ const ExcalidrawWrapper = () => {
   }
 
   const debugCanvasRef = useRef<HTMLCanvasElement>(null);
+  const [screens, setScreens] = useState<ScreenState[]>(() => [
+    {
+      id: createScreenId(),
+      name: "Screen 1",
+    },
+  ]);
+  const [activeScreenId, setActiveScreenId] = useState(() => screens[0].id);
+  const screensRef = useRef(screens);
+  const activeScreenIdRef = useRef(activeScreenId);
+  const screenScenesRef = useRef<
+    Map<string, ExcalidrawInitialDataState | null>
+  >(new Map([[screens[0].id, null]]));
+
+  useEffect(() => {
+    screensRef.current = screens;
+  }, [screens]);
+
+  useEffect(() => {
+    activeScreenIdRef.current = activeScreenId;
+  }, [activeScreenId]);
 
   useEffect(() => {
     trackEvent("load", "frame", getFrame());
@@ -527,6 +566,10 @@ const ExcalidrawWrapper = () => {
 
     initializeScene({ collabAPI, excalidrawAPI }).then(async (data) => {
       loadImages(data, /* isInitialLoad */ true);
+      screenScenesRef.current.set(
+        screensRef.current[0].id,
+        data.scene ?? createBlankScene(),
+      );
       initialStatePromiseRef.current.promise.resolve(data.scene);
     });
 
@@ -680,6 +723,12 @@ const ExcalidrawWrapper = () => {
     appState: AppState,
     files: BinaryFiles,
   ) => {
+    screenScenesRef.current.set(activeScreenIdRef.current, {
+      elements: [...elements],
+      appState,
+      files,
+    } satisfies ExcalidrawInitialDataState);
+
     if (collabAPI?.isCollaborating()) {
       collabAPI.syncElements(elements);
     }
@@ -793,6 +842,58 @@ const ExcalidrawWrapper = () => {
     [setShareDialogState],
   );
 
+  const switchScreen = useCallback(
+    (screenId: string) => {
+      const nextScreen = screensRef.current.find(
+        (screen) => screen.id === screenId,
+      );
+
+      if (!nextScreen) {
+        return;
+      }
+
+      setActiveScreenId(screenId);
+
+      if (!excalidrawAPI) {
+        return;
+      }
+
+      const nextScene = screenScenesRef.current.get(screenId);
+
+      if (nextScene) {
+        excalidrawAPI.updateScene({
+          ...nextScene,
+          captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+        });
+      } else {
+        excalidrawAPI.resetScene({ resetLoadingState: true });
+      }
+
+      excalidrawAPI.history.clear();
+    },
+    [excalidrawAPI],
+  );
+
+  const createScreen = useCallback(() => {
+    const screenId = createScreenId();
+    const screenIndex = screensRef.current.length + 1;
+
+    setScreens((currentScreens) => [
+      ...currentScreens,
+      {
+        id: screenId,
+        name: `Screen ${screenIndex}`,
+      },
+    ]);
+    screenScenesRef.current.set(screenId, null);
+    setActiveScreenId(screenId);
+
+    if (excalidrawAPI) {
+      excalidrawAPI.resetScene({ resetLoadingState: true });
+      excalidrawAPI.history.clear();
+    }
+  }, [excalidrawAPI]);
+
   // ---------------------------------------------------------------------------
   // onExport — intercepts file save to wait for pending image loads
   // ---------------------------------------------------------------------------
@@ -903,11 +1004,90 @@ const ExcalidrawWrapper = () => {
 
   return (
     <div
-      style={{ height: "100%" }}
+      style={{ height: "100%", position: "relative" }}
       className={clsx("excalidraw-app", {
         "is-collaborating": isCollaborating,
       })}
     >
+      <div
+        style={{
+          position: "absolute",
+          top: 12,
+          left: 12,
+          zIndex: 3,
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "8px 10px",
+          borderRadius: 12,
+          background: "rgba(255, 255, 255, 0.88)",
+          boxShadow: "0 8px 30px rgba(0, 0, 0, 0.12)",
+          backdropFilter: "blur(12px)",
+          pointerEvents: "auto",
+          maxWidth: "min(100vw - 24px, 520px)",
+          overflowX: "auto",
+        }}
+      >
+        <span
+          style={{
+            fontSize: 12,
+            fontWeight: 700,
+            letterSpacing: "0.08em",
+            textTransform: "uppercase",
+            opacity: 0.7,
+            whiteSpace: "nowrap",
+          }}
+        >
+          Screens
+        </span>
+
+        {screens.map((screen) => {
+          const isActive = screen.id === activeScreenId;
+
+          return (
+            <button
+              key={screen.id}
+              type="button"
+              onClick={() => switchScreen(screen.id)}
+              style={{
+                border: 0,
+                borderRadius: 999,
+                padding: "6px 12px",
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: "pointer",
+                background: isActive ? "#111827" : "#e5e7eb",
+                color: isActive ? "#ffffff" : "#111827",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {screen.name}
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={createScreen}
+          style={{
+            border: 0,
+            borderRadius: 999,
+            width: 32,
+            height: 32,
+            fontSize: 18,
+            lineHeight: "32px",
+            cursor: "pointer",
+            background: "#2563eb",
+            color: "#ffffff",
+            flex: "0 0 auto",
+          }}
+          aria-label="Create a new screen"
+          title="Create a new screen"
+        >
+          +
+        </button>
+      </div>
+
       <Excalidraw
         onChange={onChange}
         onExport={onExport}
