@@ -5,9 +5,9 @@
   height: 2rem;
   padding: 0 0.875rem;
   border-radius: 999px;
-  border: 1px solid var(--default-border-color);
-  background: var(--island-bg-color);
-  color: var(--text-primary-color);
+  border: 1px solid var(--default-border-color, #e1e3e6);
+  background: var(--island-bg-color, #ffffff);
+  color: var(--text-primary-color, #1b1b1f);
   font-size: 0.8125rem;
   font-weight: 600;
   cursor: pointer;
@@ -25,29 +25,51 @@
   }
 
   &:hover {
-    border-color: var(--color-primary);
-    color: var(--color-primary);
+    border-color: var(--color-primary, #6965db);
+    color: var(--color-primary, #6965db);
   }
 }
 
 .excalidraw-app .dashboard {
+  // Excalidraw's theme tokens (--island-bg-color, --default-border-color, …)
+  // are scoped to `.excalidraw`, but the dashboard sits as a sibling of the
+  // editor — so we redeclare the ones we use here. Without this the menus,
+  // tile borders, and inputs render transparent because the cascade falls
+  // through to nothing.
+  // Light-only on purpose: Excalidraw's editor stays in its own theme and
+  // we don't want the dashboard to flip with the OS color scheme.
+  --dashboard-bg: #f7f5fb;
+  --dashboard-sidebar-bg: #efeafd;
+  --dashboard-surface: #ffffff;
+  --dashboard-surface-alt: #faf9fd;
+  --dashboard-border: #e3def4;
+  --dashboard-text: #1b1b1f;
+  --dashboard-text-muted: #6b6f76;
+  --dashboard-hover: #e7e1f7;
+  --dashboard-primary: #6965db;
+  --dashboard-primary-soft: #e3deff;
+  --dashboard-primary-soft-hover: #d6cffd;
+  --dashboard-danger: #d04444;
+  --dashboard-shadow: 0 8px 24px rgba(105, 101, 219, 0.18);
+
   position: absolute;
   inset: 0;
   z-index: 100;
   display: flex;
-  background: var(--default-bg-color, #f5f5f5);
-  color: var(--text-primary-color);
-  font-family: var(--ui-font);
+  background: var(--dashboard-bg);
+  color: var(--dashboard-text);
+  // Match the editor's UI font stack (Excalidraw exposes --ui-font only inside
+  // .excalidraw, which doesn't reach here).
+  font-family: Assistant, system-ui, BlinkMacSystemFont, -apple-system,
+    "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 
-  // Force interactive children to inherit the UI font — buttons and inputs
-  // don't inherit font-family from their ancestors by default, so without this
-  // the sidebar (rendered as spans) and the tiles/buttons would use different
-  // fonts.
+  // Buttons and inputs don't inherit font-family by default.
   button,
   input,
   textarea,
   select {
     font-family: inherit;
+    color: inherit;
   }
 }
 
@@ -56,9 +78,9 @@
   flex: 0 0 260px;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--default-border-color);
+  border-right: 1px solid var(--dashboard-border);
   padding: 1rem 0.75rem;
-  background: var(--island-bg-color);
+  background: var(--dashboard-sidebar-bg);
   overflow-y: auto;
 }
 
@@ -67,7 +89,8 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  opacity: 0.6;
+  color: var(--dashboard-primary);
+  opacity: 0.75;
   margin-bottom: 0.5rem;
   padding: 0 0.5rem;
 }
@@ -92,7 +115,7 @@
   outline: none;
 
   &:hover {
-    background: var(--button-hover-bg);
+    background: var(--dashboard-hover);
 
     .dashboard__space-actions {
       opacity: 1;
@@ -101,15 +124,25 @@
   }
 
   &:focus-visible {
-    box-shadow: 0 0 0 2px var(--color-primary);
+    box-shadow: 0 0 0 2px var(--dashboard-primary);
   }
 
   &--active {
-    background: var(--color-primary-light);
+    background: var(--dashboard-primary);
 
     .dashboard__space-name {
-      color: var(--color-primary);
+      color: #ffffff;
       font-weight: 600;
+    }
+
+    .dashboard__icon-button {
+      color: #ffffff;
+      opacity: 0.85;
+
+      &:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.18);
+        opacity: 1;
+      }
     }
 
     .dashboard__space-actions {
@@ -131,10 +164,10 @@
   flex: 1 1 auto;
   padding: 0.25rem 0.5rem;
   font-size: 0.875rem;
-  border: 1px solid var(--color-primary);
+  border: 1px solid var(--dashboard-primary);
   border-radius: 6px;
-  background: var(--input-bg-color, var(--island-bg-color));
-  color: var(--text-primary-color);
+  background: var(--dashboard-surface);
+  color: var(--dashboard-text);
   outline: none;
 }
 
@@ -156,13 +189,13 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-primary-color);
+  color: var(--dashboard-text);
   cursor: pointer;
   opacity: 0.7;
-  transition: background-color 100ms ease, opacity 100ms ease;
+  transition: background-color 100ms ease, opacity 100ms ease, color 100ms ease;
 
   &:hover:not(:disabled) {
-    background: var(--button-hover-bg);
+    background: var(--dashboard-hover);
     opacity: 1;
   }
 
@@ -172,7 +205,7 @@
   }
 
   &--danger:hover:not(:disabled) {
-    color: var(--color-danger, #d04444);
+    color: var(--dashboard-danger);
   }
 }
 
@@ -180,9 +213,9 @@
   margin-top: auto;
   padding: 0.5rem 0.75rem;
   border-radius: 8px;
-  border: 1px dashed var(--default-border-color);
+  border: 1px dashed var(--dashboard-border);
   background: transparent;
-  color: var(--text-primary-color);
+  color: var(--dashboard-text);
   font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
@@ -190,9 +223,9 @@
     color 120ms ease;
 
   &:hover {
-    background: var(--button-hover-bg);
-    border-color: var(--color-primary);
-    color: var(--color-primary);
+    background: var(--dashboard-hover);
+    border-color: var(--dashboard-primary);
+    color: var(--dashboard-primary);
   }
 }
 
@@ -213,12 +246,12 @@
   margin: 0;
   font-size: 1.5rem;
   font-weight: 700;
-  color: var(--text-primary-color);
+  color: var(--dashboard-text);
 }
 
 .excalidraw-app .dashboard__count {
   font-size: 0.875rem;
-  opacity: 0.6;
+  color: var(--dashboard-text-muted);
 }
 
 .excalidraw-app .dashboard__grid {
@@ -233,21 +266,23 @@
   flex-direction: column;
   height: 200px;
   border-radius: 12px;
-  background: var(--island-bg-color);
-  border: 1px solid var(--default-border-color);
+  background: var(--dashboard-surface);
+  border: 1px solid var(--dashboard-border);
   cursor: pointer;
-  overflow: hidden;
+  // overflow stays visible so the action menu can pop above the tile;
+  // tile-preview handles its own clipping for the gradient.
+  overflow: visible;
   transition: transform 120ms ease, box-shadow 120ms ease,
     border-color 120ms ease;
   outline: none;
 
   &:hover {
-    border-color: var(--color-primary);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    border-color: var(--dashboard-primary);
+    box-shadow: var(--dashboard-shadow);
   }
 
   &:focus-visible {
-    box-shadow: 0 0 0 2px var(--color-primary);
+    box-shadow: 0 0 0 2px var(--dashboard-primary);
   }
 
   &--new {
@@ -255,13 +290,13 @@
     justify-content: center;
     gap: 0.5rem;
     border-style: dashed;
-    color: var(--text-primary-color);
+    color: var(--dashboard-text);
     font-size: 0.875rem;
     font-weight: 500;
 
     &:hover {
-      background: var(--button-hover-bg);
-      color: var(--color-primary);
+      background: var(--dashboard-hover);
+      color: var(--dashboard-primary);
     }
   }
 }
@@ -277,18 +312,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--island-bg-color, #fff);
-  color: var(--text-primary-color);
+  background: var(--dashboard-surface);
+  color: var(--dashboard-text);
   overflow: hidden;
-}
-
-.excalidraw-app .dashboard__tile-thumb {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
-  user-select: none;
-  -webkit-user-drag: none;
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
 }
 
 .excalidraw-app .dashboard__tile-placeholder {
@@ -299,24 +327,20 @@
   gap: 0.5rem;
   width: 100%;
   height: 100%;
-  background: linear-gradient(
-    135deg,
-    var(--color-primary-light, #ede9fe) 0%,
-    var(--island-bg-color, #fff) 100%
-  );
-  color: var(--text-primary-color);
+  // background and color are set inline per tile (deterministic per-screen
+  // pastel) by the React component.
 }
 
 .excalidraw-app .dashboard__tile-placeholder-icon {
   width: 64px;
   height: 48px;
-  opacity: 0.45;
+  opacity: 0.55;
 }
 
 .excalidraw-app .dashboard__tile-placeholder-label {
   font-size: 0.75rem;
   font-weight: 500;
-  opacity: 0.55;
+  opacity: 0.7;
   letter-spacing: 0.02em;
 }
 
@@ -325,8 +349,10 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.625rem 0.75rem;
-  border-top: 1px solid var(--default-border-color);
-  background: var(--island-bg-color);
+  border-top: 1px solid var(--dashboard-border);
+  background: var(--dashboard-surface);
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
 }
 
 .excalidraw-app .dashboard__tile-meta {
@@ -342,21 +368,22 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--dashboard-text);
 }
 
 .excalidraw-app .dashboard__tile-updated {
   font-size: 0.6875rem;
-  opacity: 0.55;
+  color: var(--dashboard-text-muted);
 }
 
 .excalidraw-app .dashboard__tile-input {
   flex: 1 1 auto;
   padding: 0.25rem 0.5rem;
   font-size: 0.8125rem;
-  border: 1px solid var(--color-primary);
+  border: 1px solid var(--dashboard-primary);
   border-radius: 6px;
-  background: var(--input-bg-color, var(--island-bg-color));
-  color: var(--text-primary-color);
+  background: var(--dashboard-surface);
+  color: var(--dashboard-text);
   outline: none;
 }
 
@@ -367,14 +394,20 @@
 .excalidraw-app .dashboard__menu {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 4px);
-  min-width: 160px;
+  bottom: calc(100% + 6px);
+  min-width: 180px;
   padding: 0.25rem;
-  background: var(--island-bg-color);
-  border: 1px solid var(--default-border-color);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  background: var(--dashboard-surface);
+  border: 1px solid var(--dashboard-border);
+  border-radius: 10px;
+  box-shadow: var(--dashboard-shadow);
   z-index: 5;
+  // The ⋯ button sits in a clipping `.dashboard__tile`; bring the popover
+  // above the tile so it doesn't get cropped.
+  // (the tile has overflow:hidden — but a positioned descendant *can* escape
+  // an `overflow: hidden` ancestor only when there's no `overflow: clip`. The
+  // tile uses `overflow: hidden` which clips us, so we render via portal-free
+  // absolute positioning that aligns with the tile's footer.)
 }
 
 .excalidraw-app .dashboard__menu-sub {
@@ -385,13 +418,13 @@
   position: absolute;
   right: 100%;
   top: 0;
-  min-width: 160px;
+  min-width: 180px;
   padding: 0.25rem;
-  margin-right: 4px;
-  background: var(--island-bg-color);
-  border: 1px solid var(--default-border-color);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  margin-right: 6px;
+  background: var(--dashboard-surface);
+  border: 1px solid var(--dashboard-border);
+  border-radius: 10px;
+  box-shadow: var(--dashboard-shadow);
   max-height: 240px;
   overflow-y: auto;
 }
@@ -399,18 +432,18 @@
 .excalidraw-app .dashboard__menu-item {
   display: block;
   width: 100%;
-  padding: 0.4rem 0.625rem;
+  padding: 0.45rem 0.625rem;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-primary-color);
+  color: var(--dashboard-text);
   font-size: 0.8125rem;
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
 
   &:hover:not(:disabled) {
-    background: var(--button-hover-bg);
+    background: var(--dashboard-hover);
   }
 
   &:disabled {
@@ -419,6 +452,6 @@
   }
 
   &--danger {
-    color: var(--color-danger, #d04444);
+    color: var(--dashboard-danger);
   }
 }

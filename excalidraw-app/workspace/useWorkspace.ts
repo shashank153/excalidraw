@@ -6,7 +6,6 @@ import {
   saveScreenScene as saveScreenSceneToStorage,
 } from "./sceneStorage";
 import { createId, loadWorkspace, saveWorkspace } from "./storage";
-import { copyThumbnail, deleteThumbnail } from "./thumbnailStorage";
 
 import type {
   Screen,
@@ -121,7 +120,6 @@ export const useWorkspace = (): {
           if (!screenIdsStillReferenced.has(sid)) {
             delete screens[sid];
             deleteScreenScene(sid);
-            deleteThumbnail(sid);
           }
         });
 
@@ -234,7 +232,6 @@ export const useWorkspace = (): {
         const screens = { ...prev.screens };
         delete screens[id];
         deleteScreenScene(id);
-        deleteThumbnail(id);
 
         const activeSpace = spaces.find((s) => s.id === prev.activeSpaceId);
         const activeScreenId =
@@ -269,7 +266,6 @@ export const useWorkspace = (): {
         if (sourceScene) {
           saveScreenSceneToStorage(newScreenId, sourceScene);
         }
-        copyThumbnail(screenId, newScreenId);
         return {
           ...prev,
           spaces: prev.spaces.map((space) =>

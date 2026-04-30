@@ -106,7 +106,6 @@ import { AppMainMenu } from "./components/AppMainMenu";
 import { AppWelcomeScreen } from "./components/AppWelcomeScreen";
 import { Dashboard } from "./workspace/Dashboard";
 import { loadScreenScene } from "./workspace/sceneStorage";
-import { generateScreenThumbnail } from "./workspace/thumbnailStorage";
 import { useWorkspace } from "./workspace/useWorkspace";
 import {
   ExportToExcalidrawPlus,
@@ -880,12 +879,6 @@ const ExcalidrawWrapper = () => {
 
   const handleOpenDashboard = useCallback(() => {
     snapshotActiveScene();
-    const activeScreenId = activeScreenIdRef.current;
-    if (activeScreenId) {
-      // Fire-and-forget; the dashboard tile reads from localStorage and
-      // refreshes its <img> via a tiny polling effect when it lands.
-      void generateScreenThumbnail(activeScreenId);
-    }
     workspaceActions.openDashboard();
   }, [snapshotActiveScene, workspaceActions]);
 
