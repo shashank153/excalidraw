@@ -1,0 +1,30 @@
+{
+  "name": "@workspace/app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@excalidraw/common": "workspace:*",
+    "@excalidraw/element": "workspace:*",
+    "@excalidraw/excalidraw": "workspace:*",
+    "clsx": "1.1.1",
+    "fflate": "0.8.4",
+    "idb-keyval": "6.0.3",
+    "nanoid": "3.3.8",
+    "pdf-lib": "1.17.1",
+    "pptxgenjs": "4.0.1",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "socket.io-client": "4.7.2",
+    "uqr": "0.1.2"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1",
+    "sass": "1.85.1",
+    "vite": "5.4.21"
+  }
+}
