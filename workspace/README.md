@@ -7,18 +7,20 @@ A self-hosted team workspace around the Excalidraw editor: accounts, workspaces 
 
 ## Run it with one command
 
-Needs Docker with Compose. From the root of the repository:
+Needs only Docker with Compose. From the root of the repository:
 
 ```bash
-pnpm workspace:up      # or ./workspace/up.sh, which doesn't need Node or pnpm
-pnpm workspace:down    # stops it, and keeps the data
+docker-compose up       # add -d to run it in the background
+docker-compose down     # stops it, and keeps the data
 ```
 
-This builds the image, starts the app, waits until it's ready and opens <http://localhost:3100>. The first build takes a few minutes. Run it again after changing the code. Only this computer can reach the app.
+Then open <http://localhost:3100>. The first start builds the image, which takes a few minutes. Later starts take seconds. After changing the code, use `docker-compose up --build`. With newer versions of Docker, it's `docker compose`.
 
-- **AI:** put a Gemini key in `~/.config/team-canvas/gemini-api-key`, see [AI with Gemini](#ai-with-gemini). It's mounted read-only. Everything else works without a key.
-- **Data:** accounts, drawings and images are in the Docker volume `team-canvas_data`. `docker volume rm team-canvas_data` deletes them all.
-- **Settings:** `APP_PORT`, `SIGNUP` and `GEMINI_DAILY_LIMIT`, for example `APP_PORT=4000 pnpm workspace:up`.
+It's a single container: the server also serves the front end, and the database is a file in its volume. Only this computer can reach it.
+
+- **AI:** put a Gemini key in a file, see [AI with Gemini](#ai-with-gemini), and its path in a file called `.env` next to `compose.yaml`: `GEMINI_API_KEY_FILE=/home/you/.config/team-canvas/gemini-api-key`. The key is mounted read-only. Everything else works without one.
+- **Data:** accounts, drawings and images are in the Docker volume `team-canvas_data`. `docker-compose down -v` deletes them all.
+- **Settings:** `APP_PORT`, `SIGNUP` and `GEMINI_DAILY_LIMIT` can go in `.env` too.
 
 ## Develop it locally
 

@@ -22,7 +22,5 @@
 workspace/data
 workspace/.env*
 workspace/*.md
-workspace/*.sh
 workspace/*.toml
-workspace/*.yaml
 workspace/server/test

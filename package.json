@@ -80,8 +80,6 @@
     "start": "pnpm --dir excalidraw-app start",
     "start:production": "pnpm --dir excalidraw-app start:production",
     "start:example": "pnpm build:packages && pnpm --dir examples/with-script-in-browser start",
-    "workspace:up": "./workspace/up.sh",
-    "workspace:down": "./workspace/down.sh",
     "workspace:dev": "pnpm --parallel --filter \"./workspace/*\" dev",
     "workspace:build": "pnpm --filter @workspace/app build",
     "workspace:start": "pnpm --filter @workspace/server start",

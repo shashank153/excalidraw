@@ -1,12 +1,15 @@
-# The whole app on this computer. Start it with `pnpm workspace:up`, which
-# finds the Gemini key and then runs this file. See README.md.
+# The whole app in one container: `docker-compose up`, then open
+# http://localhost:3100. Compose prefers this file over docker-compose.yml, which
+# is Excalidraw's own and only runs the plain editor. See workspace/README.md.
 name: team-canvas
 
 services:
   app:
     image: team-canvas
+    # built here when missing or with --build, never taken from Docker Hub
+    pull_policy: never
     build:
-      context: ..
+      context: .
       dockerfile: workspace/Dockerfile
       target: runtime
     environment:
@@ -21,6 +24,9 @@ services:
       - data:/data
     secrets:
       - gemini_api_key
+    labels:
+      # makes Compose notice when a key is added or moved; it's only the path
+      gemini-key-file: ${GEMINI_API_KEY_FILE:-none}
     restart: unless-stopped
     init: true
     read_only: true
